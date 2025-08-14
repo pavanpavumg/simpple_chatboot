@@ -1,0 +1,137 @@
+# Hasura Actions Configuration
+# This file contains the Action definition for sendMessage
+
+actions:
+  - name: sendMessage
+    definition:
+      kind: synchronous
+      handler: "{{NHOST_WEBHOOK_ENDPOINT}}/n8n/webhook/chatbot"
+      headers:
+        - name: "X-Hasura-Admin-Secret"
+          value: "{{NHOST_ADMIN_SECRET}}"
+        - name: "Content-Type"
+          value: "application/json"
+      forward_client_headers: true
+    permissions:
+      - role: user
+        definition:
+          check:
+            chat_id:
+              _eq: $chat_id
+            user_id:
+              _eq: "X-Hasura-User-Id"
+    type:
+      input:
+        arguments:
+          - name: chat_id
+            type: uuid!
+          - name: message_id
+            type: uuid!
+          - name: content
+            type: String!
+      output:
+        type: SendMessageOutput
+
+# Custom types for the Action
+custom_types:
+  input_objects: []
+  objects:
+    - name: SendMessageOutput
+      fields:
+        - name: success
+          type: Boolean!
+        - name: bot_response
+          type: String
+        - name: error
+          type: String
+
+# Metadata for Hasura
+metadata:
+  version: 3
+  sources:
+    - name: default
+      kind: postgres
+      tables:
+        - table:
+            schema: public
+            name: chats
+          array_relationships: []
+          object_relationships: []
+          select_permissions:
+            - role: user
+              permission:
+                columns:
+                  - id
+                  - title
+                  - created_at
+                  - updated_at
+                filter:
+                  user_id:
+                    _eq: "X-Hasura-User-Id"
+          insert_permissions:
+            - role: user
+              permission:
+                check:
+                  user_id:
+                    _eq: "X-Hasura-User-Id"
+                columns:
+                  - title
+          update_permissions:
+            - role: user
+              permission:
+                columns:
+                  - title
+                filter:
+                  user_id:
+                    _eq: "X-Hasura-User-Id"
+          delete_permissions:
+            - role: user
+              permission:
+                filter:
+                  user_id:
+                    _eq: "X-Hasura-User-Id"
+        - table:
+            schema: public
+            name: messages
+          array_relationships: []
+          object_relationships: []
+          select_permissions:
+            - role: user
+              permission:
+                columns:
+                  - id
+                  - content
+                  - is_bot
+                  - created_at
+                  - chat_id
+                filter:
+                  chat:
+                    user_id:
+                      _eq: "X-Hasura-User-Id"
+          insert_permissions:
+            - role: user
+              permission:
+                check:
+                  user_id:
+                    _eq: "X-Hasura-User-Id"
+                  chat:
+                    user_id:
+                      _eq: "X-Hasura-User-Id"
+                columns:
+                  - content
+                  - is_bot
+                  - chat_id
+          update_permissions:
+            - role: user
+              permission:
+                columns:
+                  - content
+                filter:
+                  user_id:
+                    _eq: "X-Hasura-User-Id"
+          delete_permissions:
+            - role: user
+              permission:
+                filter:
+                  user_id:
+                    _eq: "X-Hasura-User-Id" 

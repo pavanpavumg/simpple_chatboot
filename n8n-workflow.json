@@ -1,0 +1,223 @@
+{
+  "name": "Chatbot Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webhook/chatbot",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "webhookId": "chatbot-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract data from webhook payload\nconst { chat_id, message_id, content } = $input.first().json.args;\nconst userId = $input.first().headers['x-hasura-user-id'];\nconst adminSecret = $input.first().headers['x-hasura-admin-secret'];\n\n// Validate required fields\nif (!chat_id || !message_id || !content || !userId) {\n  throw new Error('Missing required fields: chat_id, message_id, content, or user_id');\n}\n\nreturn {\n  chat_id,\n  message_id,\n  content,\n  user_id: userId,\n  admin_secret: adminSecret\n};"
+      },
+      "id": "extract-data",
+      "name": "Extract Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.OPENROUTER_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "HTTP-Referer",
+              "value": "https://your-app-domain.com"
+            },
+            {
+              "name": "X-Title",
+              "value": "Chatbot App"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "openai/gpt-3.5-turbo"
+            },
+            {
+              "name": "messages",
+              "value": "=[\n  {\n    \"role\": \"system\",\n    \"content\": \"You are a helpful AI assistant. Provide clear, concise, and helpful responses.\"\n  },\n  {\n    \"role\": \"user\",\n    \"content\": \"={{ $json.content }}\"\n  }\n]"
+            },
+            {
+              "name": "max_tokens",
+              "value": "500"
+            },
+            {
+              "name": "temperature",
+              "value": "0.7"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "call-openrouter",
+      "name": "Call OpenRouter",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract bot response from OpenRouter\nconst botResponse = $input.first().json.choices[0].message.content;\nconst { chat_id, message_id, user_id, admin_secret } = $('Extract Data').first().json;\n\n// Prepare data for saving bot response\nreturn {\n  bot_response: botResponse,\n  chat_id,\n  message_id,\n  user_id,\n  admin_secret\n};"
+      },
+      "id": "prepare-bot-response",
+      "name": "Prepare Bot Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "url": "{{ $env.HASURA_GRAPHQL_URL }}/v1/graphql",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-hasura-admin-secret",
+              "value": "={{ $json.admin_secret }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "mutation InsertBotMessage($chatId: uuid!, $content: String!, $userId: uuid!) {\n  insert_messages_one(object: {\n    chat_id: $chatId,\n    content: $content,\n    is_bot: true,\n    user_id: $userId\n  }) {\n    id\n    content\n    is_bot\n    created_at\n  }\n}"
+            },
+            {
+              "name": "variables",
+              "value": "={\n  \"chatId\": \"{{ $json.chat_id }}\",\n  \"content\": \"{{ $json.bot_response }}\",\n  \"userId\": \"{{ $json.user_id }}\"\n}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "save-bot-response",
+      "name": "Save Bot Response",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"bot_response\": \"{{ $('Prepare Bot Response').first().json.bot_response }}\",\n  \"error\": null\n}"
+      },
+      "id": "webhook-response",
+      "name": "Webhook Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": false,\n  \"bot_response\": null,\n  \"error\": \"{{ $json.message }}\"\n}",
+        "responseCode": 400
+      },
+      "id": "error-response",
+      "name": "Error Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1340, 500]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Data": {
+      "main": [
+        [
+          {
+            "node": "Call OpenRouter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call OpenRouter": {
+      "main": [
+        [
+          {
+            "node": "Prepare Bot Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Bot Response": {
+      "main": [
+        [
+          {
+            "node": "Save Bot Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Bot Response": {
+      "main": [
+        [
+          {
+            "node": "Webhook Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "chatbot-workflow",
+  "tags": []
+} 
