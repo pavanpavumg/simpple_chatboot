@@ -5,14 +5,11 @@ import Chat from './components/Chat'
 import Loading from './components/Loading'
 import ConfigGate from './components/ConfigGate'
 
+
 function App() {
   const { isAuthenticated, isLoading } = useAuthenticationStatus()
-  
-  // Demo mode - always show as authenticated
-  const isDemoMode = import.meta.env.VITE_NHOST_SUBDOMAIN === 'your-nhost-subdomain'
-  const demoIsAuthenticated = isDemoMode ? true : isAuthenticated
 
-  if (isLoading && !isDemoMode) {
+  if (isLoading) {
     return <Loading />
   }
 
@@ -23,15 +20,15 @@ function App() {
           <Routes>
             <Route 
               path="/auth" 
-              element={demoIsAuthenticated ? <Navigate to="/chat" /> : <Auth />} 
+              element={isAuthenticated ? <Navigate to="/chat" /> : <Auth />} 
             />
             <Route 
               path="/chat" 
-              element={demoIsAuthenticated ? <Chat /> : <Navigate to="/auth" />} 
+              element={isAuthenticated ? <Chat /> : <Navigate to="/auth" />} 
             />
             <Route 
               path="/" 
-              element={<Navigate to={demoIsAuthenticated ? "/chat" : "/auth"} />} 
+              element={<Navigate to={isAuthenticated ? "/chat" : "/auth"} />} 
             />
           </Routes>
         </div>

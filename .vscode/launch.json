@@ -1,6 +1,7 @@
 {
   "version": "0.2.0",
   "configurations": [
+    
     {
       "type": "pwa-node",
       "request": "launch",
@@ -8,26 +9,53 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env.local",
       "env": {
-        "PATH": "${env:PATH};C:\\Program Files\\nodejs",
-        "VITE_NHOST_SUBDOMAIN": "${input:nhostSubdomain}",
-        "VITE_NHOST_REGION": "${input:nhostRegion}"
+        "PATH": "${env:PATH};C:\\Program Files\\nodejs"
       },
       "console": "integratedTerminal"
     }
   ],
-  "inputs": [
+  "database": {
+    "migrations": [
+      {
+        "name": "create_chats_table",
+        "up": "CREATE TABLE public.chats ( id uuid PRIMARY KEY DEFAULT gen_random_uuid(), title text NOT NULL, user_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now() );",
+        "down": "DROP TABLE IF EXISTS public.chats;"
+      },
+      {
+        "name": "create_messages_table",
+        "up": "CREATE TABLE public.messages ( id uuid PRIMARY KEY DEFAULT gen_random_uuid(), chat_id uuid NOT NULL REFERENCES public.chats(id) ON DELETE CASCADE, user_id uuid NOT NULL, content text NOT NULL, is_bot boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now() );",
+        "down": "DROP TABLE IF EXISTS public.messages;"
+      }
+    ]
+  },
+  "webhooks": [
     {
-      "id": "nhostSubdomain",
-      "type": "promptString",
-      "description": "Enter your Nhost subdomain (from Nhost dashboard)",
-      "default": "demo-subdomain"
-    },
-    {
-      "id": "nhostRegion",
-      "type": "promptString",
-      "description": "Enter your Nhost region (e.g., eu-central-1)",
-      "default": "eu-central-1"
+      "name": "sendMessage",
+      "definition": {
+        "kind": "synchronous",
+        "handler": "https://your-n8n-instance.com/webhook/sendMessage",
+        "arguments": [
+          {
+            "name": "chat_id",
+            "type": "uuid!"
+          },
+          {
+            "name": "message_id",
+            "type": "uuid!"
+          },
+          {
+            "name": "content",
+            "type": "String!"
+          }
+        ]
+      },
+      "permissions": {
+        "user": [
+          "sendMessage"
+        ]
+      }
     }
   ]
 }

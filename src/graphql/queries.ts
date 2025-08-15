@@ -84,4 +84,4 @@ export const MESSAGE_SUBSCRIPTION = gql`
       chat_id
     }
   }
-` 
+`

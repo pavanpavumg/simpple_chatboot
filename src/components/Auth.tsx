@@ -14,15 +14,6 @@ const Auth = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     
-    // Demo mode - allow any email/password combination
-    const isDemoMode = import.meta.env.VITE_NHOST_SUBDOMAIN === 'your-nhost-subdomain'
-    
-    if (isDemoMode) {
-      // Simulate authentication delay
-      await new Promise(resolve => setTimeout(resolve, 1000))
-      navigate('/chat')
-      return
-    }
     
     if (isSignUp) {
       const { error } = await signUpEmailPassword(email, password)
